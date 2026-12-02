@@ -1,0 +1,1010 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>CEditor — Aprender C con bloques</title>
+<style>
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; }
+  body {
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    display: flex; flex-direction: column;
+    background: #eef1f7; color: #1f2937; overflow: hidden;
+    -webkit-user-select: none; user-select: none;
+  }
+
+  /* ---------- Header ---------- */
+  header {
+    display: flex; align-items: center; gap: 12px;
+    padding: 10px 16px; flex: 0 0 auto;
+    background: linear-gradient(90deg, #1e293b, #334155);
+    color: #fff;
+  }
+  header .logo { font-weight: 800; font-size: 18px; letter-spacing: .5px; }
+  header .sub { font-size: 12px; opacity: .65; }
+  header .spacer { flex: 1; }
+  button {
+    font: inherit; cursor: pointer; border: none; border-radius: 8px;
+    padding: 8px 16px; font-weight: 700; font-size: 13px;
+    transition: background .15s, transform .05s;
+  }
+  button:active { transform: translateY(1px); }
+  .run-btn { background: #22c55e; color: #fff; }
+  .run-btn:hover { background: #16a34a; }
+  .run-btn:disabled { background: #475569; cursor: wait; }
+  .ghost-btn { background: rgba(255,255,255,.12); color: #fff; }
+  .ghost-btn:hover { background: rgba(255,255,255,.22); }
+
+  /* ---------- Layout ---------- */
+  #app {
+    flex: 1; min-height: 0;
+    display: grid;
+    grid-template-columns: 232px minmax(0,1fr) 420px;
+  }
+  @media (max-width: 1100px) {
+    #app { grid-template-columns: 190px minmax(0,1fr) 320px; }
+  }
+
+  /* ---------- Palette ---------- */
+  .palette {
+    background: #fff; border-right: 1px solid #d8dee9;
+    overflow-y: auto; padding: 12px 10px;
+  }
+  .palette h3 {
+    font-size: 10px; text-transform: uppercase; letter-spacing: .8px;
+    color: #64748b; margin: 16px 0 7px; font-weight: 800;
+  }
+  .palette h3:first-child { margin-top: 2px; }
+  .palette .note {
+    margin-top: 20px; font-size: 11px; color: #94a3b8; line-height: 1.5;
+    border-top: 1px dashed #d8dee9; padding-top: 10px;
+  }
+  .pal-item { cursor: grab; margin-bottom: 6px; }
+  .pal-item:active { cursor: grabbing; }
+  .pal-item:hover { filter: brightness(1.06); }
+  .pal-item input, .pal-item select { pointer-events: none; }
+
+  /* ---------- Workspace ---------- */
+  .workspace {
+    overflow: auto; padding: 24px;
+    background-color: #f8fafc;
+    background-image: radial-gradient(#cbd5e1 1px, transparent 1px);
+    background-size: 20px 20px;
+  }
+  .script { display: inline-block; min-width: 320px; }
+
+  .hat {
+    background: #FFAB19; color: #fff; font-weight: 800; font-size: 13px;
+    padding: 10px 18px 14px; border-radius: 18px 18px 8px 8px;
+    width: fit-content; min-width: 190px; margin-bottom: 8px;
+    box-shadow: 0 2px 0 rgba(0,0,0,.16);
+  }
+
+  .seq { padding: 3px; border-radius: 6px; }
+  .seq.root { min-height: 420px; }
+  .seq.root:empty::after {
+    content: '⬅ arrastrá bloques acá desde la izquierda';
+    display: block; padding: 10px; font-size: 12px; font-style: italic;
+    color: #94a3b8;
+  }
+  .seq.body:empty::after {
+    content: 'arrastrá bloques acá';
+    display: block; padding: 4px 6px; font-size: 11px; font-style: italic;
+    color: rgba(0,0,0,.35);
+  }
+
+  /* ---------- Blocks ---------- */
+  .block {
+    --c: #4C97FF;
+    position: relative;
+    background: var(--c);
+    color: #fff;
+    border-radius: 8px;
+    margin-bottom: 5px;
+    width: fit-content;
+    min-width: 180px;
+    max-width: 100%;
+    box-shadow: 0 2px 0 rgba(0,0,0,.16);
+    touch-action: none;
+  }
+  .block .head {
+    display: flex; align-items: center; gap: 5px;
+    padding: 8px 10px; white-space: nowrap;
+    font-size: 13px; font-weight: 700;
+  }
+  .block.cblock { padding-bottom: 0; }
+  .block.cblock > .head { border-radius: 8px 8px 0 0; }
+  .block.cblock > .cbody {
+    background: var(--c);
+    padding: 0 6px 0 16px;
+  }
+  .block.cblock > .cbody > .seq {
+    background: rgba(0,0,0,.14);
+    border-radius: 4px; padding: 4px; min-height: 30px;
+    box-shadow: inset 0 2px 5px rgba(0,0,0,.10);
+  }
+  .block.cblock > .mid {
+    padding: 7px 10px; font-size: 13px; font-weight: 700;
+    background: var(--c);
+  }
+  .block.cblock > .foot {
+    height: 13px; background: var(--c);
+    border-radius: 0 0 8px 8px;
+  }
+  .block.dragging { opacity: .28; }
+
+  .inp {
+    background: #fff; border: none; border-radius: 10px;
+    padding: 3px 8px; font: inherit; font-size: 12px; font-weight: 700;
+    color: #1f2937; outline: none; width: 58px; min-width: 0;
+    box-shadow: inset 0 1px 2px rgba(0,0,0,.18);
+    -webkit-user-select: text; user-select: text;
+  }
+  .inp:focus { box-shadow: 0 0 0 2px rgba(255,255,255,.85), inset 0 1px 2px rgba(0,0,0,.18); }
+  .inp.wide { width: 152px; }
+  select.inp { cursor: pointer; text-align: center; }
+
+  /* ---------- Drag ghost + indicator ---------- */
+  .ghost {
+    position: fixed; left: 0; top: 0;
+    pointer-events: none; opacity: .9; z-index: 9999;
+    filter: drop-shadow(0 8px 16px rgba(0,0,0,.35));
+  }
+  .ghost * { pointer-events: none !important; }
+  .drop-line {
+    position: fixed; height: 4px; background: #22c55e;
+    border-radius: 2px; pointer-events: none; z-index: 9998;
+    display: none; box-shadow: 0 0 0 1px rgba(255,255,255,.6);
+  }
+
+  /* ---------- Right panel ---------- */
+  .right {
+    display: flex; flex-direction: column; gap: 6px;
+    padding: 12px; background: #0f172a; color: #e2e8f0;
+    overflow: hidden; border-left: 1px solid #1e293b;
+  }
+  .panel-title {
+    font-size: 10px; text-transform: uppercase; letter-spacing: .9px;
+    color: #94a3b8; font-weight: 800; margin-top: 6px;
+  }
+  .panel-title:first-child { margin-top: 0; }
+  #code, #output {
+    flex: 1 1 0; min-height: 80px; overflow: auto;
+    background: #1e293b; border-radius: 8px; padding: 10px;
+    font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+    font-size: 12px; line-height: 1.5; white-space: pre; margin: 0;
+    -webkit-user-select: text; user-select: text;
+  }
+  #code { color: #a5f3fc; }
+  #output { color: #e2e8f0; }
+  #stdin {
+    height: 56px; resize: none; flex: 0 0 auto;
+    background: #1e293b; border: 1px solid #334155; border-radius: 8px;
+    color: #e2e8f0; padding: 8px; font-size: 12px; outline: none;
+    font-family: ui-monospace, Menlo, Consolas, monospace;
+    -webkit-user-select: text; user-select: text;
+  }
+  #stdin:focus { border-color: #4C97FF; }
+
+  /* ---------- Botón × de cada bloque ---------- */
+  .block .del {
+    position: absolute;
+    top: 4px; right: 4px;
+    width: 22px; height: 22px;
+    border-radius: 50%;
+    background: rgba(0,0,0,.20);
+    color: #fff;
+    border: none;
+    font: inherit;
+    font-size: 15px;
+    font-weight: 900;
+    line-height: 1;
+    cursor: pointer;
+    display: flex; align-items: center; justify-content: center;
+    padding: 0;
+    opacity: .45;
+    transition: opacity .12s, background .12s, transform .1s;
+    z-index: 3;
+  }
+  .block:hover > .del,
+  .block .del:focus { opacity: 1; }
+  .block .del:hover { background: #ef4444; transform: scale(1.08); }
+  .block .del:active { transform: scale(.95); }
+  .block:not(.pal-item) > .head { padding-right: 32px; }
+  @media (hover: none) { .block .del { opacity: 1; } }
+
+  /* ---------- Papelera al arrastrar ---------- */
+  #trash {
+    position: fixed;
+    bottom: 24px; left: 50%;
+    transform: translate(-50%, 120px);
+    width: 72px; height: 72px;
+    background: #ef4444;
+    border-radius: 50%;
+    display: flex; align-items: center; justify-content: center;
+    font-size: 34px;
+    box-shadow: 0 8px 24px rgba(239,68,68,.45);
+    opacity: 0;
+    pointer-events: none;
+    transition: transform .2s, opacity .2s, background .15s, scale .15s;
+    z-index: 99998;
+    scale: 1;
+  }
+  #trash.visible { transform: translate(-50%, 0); opacity: 1; }
+  #trash.hot {
+    background: #b91c1c;
+    scale: 1.15;
+    box-shadow: 0 12px 32px rgba(239,68,68,.65);
+  }
+
+  /* ---------- Aviso de deshacer ---------- */
+  #toast {
+    position: fixed;
+    bottom: 24px; left: 50%;
+    transform: translate(-50%, 100px);
+    background: #1e293b;
+    color: #fff;
+    padding: 10px 14px;
+    border-radius: 10px;
+    box-shadow: 0 8px 24px rgba(0,0,0,.35);
+    font-size: 13px;
+    display: flex; align-items: center; gap: 10px;
+    transition: transform .22s ease, opacity .22s ease;
+    opacity: 0;
+    z-index: 99999;
+    pointer-events: none;
+  }
+  #toast.show { transform: translate(-50%, 0); opacity: 1; pointer-events: auto; }
+  #toast button {
+    background: #22c55e;
+    color: #fff;
+    padding: 5px 12px;
+    border-radius: 7px;
+    font-size: 12px;
+    font-weight: 800;
+    border: none;
+    cursor: pointer;
+  }
+  #toast button:hover { background: #16a34a; }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">🧩 CEditor</div>
+  <div class="sub">Programación visual → C real</div>
+  <div class="spacer"></div>
+  <button id="btn-reset" class="ghost-btn">Nuevo</button>
+  <button id="btn-run" class="run-btn">▶ Ejecutar</button>
+</header>
+
+<div id="app">
+  <aside class="palette" id="palette"></aside>
+
+  <main class="workspace">
+    <div class="script">
+      <div class="hat">al ejecutar ▶</div>
+      <div class="seq root" id="root-seq" data-path="root"></div>
+    </div>
+  </main>
+
+  <aside class="right">
+    <div class="panel-title">Código C generado</div>
+    <pre id="code" class="code"></pre>
+    <div class="panel-title">Entrada (stdin)</div>
+    <textarea id="stdin" placeholder="Datos que leerá el programa, uno por línea"></textarea>
+    <div class="panel-title">Salida</div>
+    <pre id="output">Listo para ejecutar.</pre>
+  </aside>
+</div>
+
+<div id="trash">🗑️</div>
+<div id="toast">Bloque borrado <button id="btn-undo">Deshacer</button></div>
+
+<script>
+/* =========================================================================
+   1. DEFINICIÓN DE BLOQUES
+   ========================================================================= */
+const BLOCKS = {
+  create: {
+    color: '#FF8C1A', shape: 'stack',
+    template: 'crear variable <input data-param="name" class="inp">',
+    defaults: { name: 'x' }
+  },
+  set: {
+    color: '#FF8C1A', shape: 'stack',
+    template: 'poner <input data-param="name" class="inp"> = <input data-param="value" class="inp">',
+    defaults: { name: 'x', value: '0' }
+  },
+  add: {
+    color: '#FF8C1A', shape: 'stack',
+    template: 'sumar <input data-param="value" class="inp"> a <input data-param="name" class="inp">',
+    defaults: { name: 'x', value: '1' }
+  },
+  print: {
+    color: '#9966FF', shape: 'stack',
+    template: 'escribir <input data-param="text" class="inp wide">',
+    defaults: { text: '¡Hola!' }
+  },
+  printvar: {
+    color: '#9966FF', shape: 'stack',
+    template: 'escribir variable <input data-param="name" class="inp">',
+    defaults: { name: 'x' }
+  },
+  read: {
+    color: '#4C97FF', shape: 'stack',
+    template: 'leer <input data-param="name" class="inp">',
+    defaults: { name: 'x' }
+  },
+  if: {
+    color: '#FFAB19', shape: 'c',
+    template: 'si <input data-param="var" class="inp"> ' +
+      '<select data-param="op" class="inp"><option>&gt;</option><option>&lt;</option>' +
+      '<option>==</option><option>!=</option><option>&gt;=</option><option>&lt;=</option></select> ' +
+      '<input data-param="value" class="inp">',
+    defaults: { var: 'x', op: '>', value: '0' }
+  },
+  ifelse: {
+    color: '#FFAB19', shape: 'c',
+    template: 'si <input data-param="var" class="inp"> ' +
+      '<select data-param="op" class="inp"><option>&gt;</option><option>&lt;</option>' +
+      '<option>==</option><option>!=</option><option>&gt;=</option><option>&lt;=</option></select> ' +
+      '<input data-param="value" class="inp">',
+    defaults: { var: 'x', op: '>', value: '0' }
+  },
+  while: {
+    color: '#FFAB19', shape: 'c',
+    template: 'mientras <input data-param="var" class="inp"> ' +
+      '<select data-param="op" class="inp"><option>&gt;</option><option>&lt;</option>' +
+      '<option>==</option><option>!=</option><option>&gt;=</option><option>&lt;=</option></select> ' +
+      '<input data-param="value" class="inp">',
+    defaults: { var: 'x', op: '>', value: '0' }
+  },
+  repeat: {
+    color: '#FFAB19', shape: 'c',
+    template: 'repetir <input data-param="n" class="inp"> veces',
+    defaults: { n: '10' }
+  }
+};
+
+const PALETTE = [
+  { title: 'Variables', types: ['create', 'set', 'add'] },
+  { title: 'Salida',    types: ['print', 'printvar'] },
+  { title: 'Entrada',   types: ['read'] },
+  { title: 'Control',   types: ['if', 'ifelse', 'while', 'repeat'] }
+];
+
+/* =========================================================================
+   2. ESTADO
+   ========================================================================= */
+let program = [];
+let drag = null;
+let indicator = null;
+let undoStack = [];
+
+const uid = () => 'b' + Math.random().toString(36).slice(2, 10);
+
+function makeBlock(type) {
+  const def = BLOCKS[type];
+  return {
+    id: uid(), type,
+    params: Object.assign({}, def.defaults),
+    body: [], elseBody: []
+  };
+}
+
+function defaultProgram() {
+  return [
+    { id: uid(), type: 'create',   params: { name: 'edad' }, body: [], elseBody: [] },
+    { id: uid(), type: 'print',    params: { text: '¿Cuántos años tenés?' }, body: [], elseBody: [] },
+    { id: uid(), type: 'read',     params: { name: 'edad' }, body: [], elseBody: [] },
+    { id: uid(), type: 'print',    params: { text: 'Tenés:' }, body: [], elseBody: [] },
+    { id: uid(), type: 'printvar', params: { name: 'edad' }, body: [], elseBody: [] }
+  ];
+}
+
+/* =========================================================================
+   3. UTILIDADES DE ÁRBOL
+   ========================================================================= */
+function findBlock(id, list = program) {
+  for (const b of list) {
+    if (b.id === id) return b;
+    const r = findBlock(id, b.body || []) || findBlock(id, b.elseBody || []);
+    if (r) return r;
+  }
+  return null;
+}
+function findParentList(id, list = program) {
+  for (const b of list) {
+    if (b.id === id) return list;
+    const r = findParentList(id, b.body || []) || findParentList(id, b.elseBody || []);
+    if (r) return r;
+  }
+  return null;
+}
+function resolvePath(path) {
+  if (path === 'root') return program;
+  const parts = path.split('.');
+  const b = findBlock(parts[0]);
+  return b ? b[parts[1]] : null;
+}
+function containsId(b, id) {
+  if (b.id === id) return true;
+  for (const c of b.body || []) if (containsId(c, id)) return true;
+  for (const c of b.elseBody || []) if (containsId(c, id)) return true;
+  return false;
+}
+
+/* ---------- Borrado + Deshacer ---------- */
+let toastTimer = null;
+
+function deleteBlock(id) {
+  const list = findParentList(id);
+  if (!list) return;
+  const idx = list.findIndex(x => x.id === id);
+  if (idx < 0) return;
+
+  undoStack.push(JSON.stringify(program));
+  if (undoStack.length > 30) undoStack.shift();
+
+  list.splice(idx, 1);
+  render();
+  showUndoToast();
+}
+
+function showUndoToast() {
+  const t = document.getElementById('toast');
+  if (!t) return;
+  t.classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => t.classList.remove('show'), 4500);
+}
+
+function doUndo() {
+  if (!undoStack.length) return;
+  program = JSON.parse(undoStack.pop());
+  fixBlocks(program);
+  const t = document.getElementById('toast');
+  if (t) t.classList.remove('show');
+  render();
+}
+
+/* =========================================================================
+   4. RENDER
+   ========================================================================= */
+function renderBlock(b, opts = {}) {
+  const def = BLOCKS[b.type];
+  const el = document.createElement('div');
+  el.className = 'block' + (def.shape === 'c' ? ' cblock' : '');
+  el.style.setProperty('--c', def.color);
+  el.dataset.id = b.id;
+
+  const head = document.createElement('div');
+  head.className = 'head';
+  head.innerHTML = def.template;
+
+  head.querySelectorAll('[data-param]').forEach(inp => {
+    const name = inp.dataset.param;
+    const val = (b.params && b.params[name] != null) ? b.params[name] : (def.defaults[name] ?? '');
+    inp.value = val;
+    if (!opts.palette) {
+      const handler = () => { b.params[name] = inp.value; updateCode(); };
+      inp.addEventListener('input', handler);
+      inp.addEventListener('change', handler);
+      inp.addEventListener('pointerdown', e => e.stopPropagation());
+    }
+  });
+  el.appendChild(head);
+
+  if (def.shape === 'c') {
+    el.appendChild(bodyEl(b, 'body'));
+    if (b.type === 'ifelse') {
+      const mid = document.createElement('div');
+      mid.className = 'mid';
+      mid.textContent = 'si no';
+      el.appendChild(mid);
+      el.appendChild(bodyEl(b, 'elseBody'));
+    }
+    const foot = document.createElement('div');
+    foot.className = 'foot';
+    el.appendChild(foot);
+  }
+
+  if (!opts.palette) {
+    const del = document.createElement('button');
+    del.className = 'del';
+    del.type = 'button';
+    del.title = 'Borrar esta instrucción';
+    del.setAttribute('aria-label', 'Borrar esta instrucción');
+    del.textContent = '×';
+    del.addEventListener('pointerdown', e => e.stopPropagation());
+    del.addEventListener('click', e => {
+      e.stopPropagation();
+      deleteBlock(b.id);
+    });
+    el.appendChild(del);
+    attachDrag(el, () => b, 'move');
+  }
+  return el;
+}
+
+function bodyEl(b, prop) {
+  const wrap = document.createElement('div');
+  wrap.className = 'cbody';
+  const seq = document.createElement('div');
+  seq.className = 'seq body';
+  seq.dataset.path = b.id + '.' + prop;
+  for (const child of (b[prop] || [])) seq.appendChild(renderBlock(child));
+  wrap.appendChild(seq);
+  return wrap;
+}
+
+function render() {
+  const root = document.getElementById('root-seq');
+  root.innerHTML = '';
+  for (const b of program) root.appendChild(renderBlock(b));
+  updateCode();
+}
+
+/* =========================================================================
+   5. GENERACIÓN DE CÓDIGO
+   ========================================================================= */
+function cstr(s) {
+  return String(s).replace(/\\/g, '\\\\').replace(/"/g, '\\"');
+}
+
+function generateCode() {
+  const ctx = { loop: 0 };
+
+  function genList(list, ind) {
+    let out = '';
+    for (const b of list) out += genBlock(b, ind);
+    return out;
+  }
+
+  function genBlock(b, ind) {
+    const i = '    '.repeat(ind);
+    const p = b.params || {};
+    const v = (x, d = '0') => (x === undefined || x === null || String(x).trim() === '') ? d : x;
+    const op = p.op || '>';
+
+    switch (b.type) {
+      case 'create':
+        return `${i}int ${v(p.name, 'x')} = 0;\n`;
+      case 'set':
+        return `${i}${v(p.name, 'x')} = ${v(p.value)};\n`;
+      case 'add':
+        return `${i}${v(p.name, 'x')} = ${v(p.name, 'x')} + ${v(p.value)};\n`;
+      case 'print':
+        return `${i}printf("${cstr(p.text || '')}\\n");\n`;
+      case 'printvar':
+        return `${i}printf("%d\\n", ${v(p.name, 'x')});\n`;
+      case 'read':
+        return `${i}scanf("%d", &${v(p.name, 'x')});\n`;
+      case 'if':
+        return `${i}if (${v(p.var, 'x')} ${op} ${v(p.value)}) {\n` +
+               genList(b.body, ind + 1) + `${i}}\n`;
+      case 'ifelse':
+        return `${i}if (${v(p.var, 'x')} ${op} ${v(p.value)}) {\n` +
+               genList(b.body, ind + 1) + `${i}} else {\n` +
+               genList(b.elseBody, ind + 1) + `${i}}\n`;
+      case 'while':
+        return `${i}while (${v(p.var, 'x')} ${op} ${v(p.value)}) {\n` +
+               genList(b.body, ind + 1) + `${i}}\n`;
+      case 'repeat': {
+        const n = ctx.loop++;
+        return `${i}for (int __i${n} = 0; __i${n} < ${v(p.n, '10')}; __i${n}++) {\n` +
+               genList(b.body, ind + 1) + `${i}}\n`;
+      }
+      default:
+        return `${i}/* bloque desconocido */\n`;
+    }
+  }
+
+  const created = new Set(), used = new Set();
+  (function scan(list) {
+    for (const b of list) {
+      const p = b.params || {};
+      if (b.type === 'create') created.add(p.name);
+      if (['set', 'add', 'printvar', 'read'].includes(b.type)) used.add(p.name);
+      if (['if', 'ifelse', 'while'].includes(b.type)) used.add(p.var);
+      scan(b.body || []);
+      scan(b.elseBody || []);
+    }
+  })(program);
+
+  const autoDecl = [...used].filter(x => x && String(x).trim() && !created.has(x));
+
+  let code = '#include <stdio.h>\n\nint main(void) {\n';
+  for (const name of autoDecl) code += `    int ${name} = 0;\n`;
+  if (autoDecl.length) code += '\n';
+  code += genList(program, 1);
+  code += '    return 0;\n}\n';
+  return code;
+}
+
+function updateCode() {
+  const el = document.getElementById('code');
+  try {
+    el.textContent = generateCode();
+  } catch (e) {
+    el.textContent = '// Error generando código: ' + e.message;
+  }
+  save();
+}
+
+/* =========================================================================
+   6. DRAG & DROP
+   ========================================================================= */
+function attachDrag(el, getBlock, mode, opts = {}) {
+  el.addEventListener('pointerdown', (e) => {
+    if (e.pointerType === 'mouse' && e.button !== 0) return;
+    const t = e.target;
+    if (t.closest && t.closest('input, select, textarea, option')) return;
+    e.preventDefault();
+
+    const sx = e.clientX, sy = e.clientY;
+    const r = el.getBoundingClientRect();
+    const offX = sx - r.left, offY = sy - r.top;
+    let started = false;
+
+    function onMove(ev) {
+      if (!started) {
+        if (Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
+        started = true;
+        beginDrag(getBlock(), mode, el, offX, offY, ev);
+      }
+      if (drag) moveDrag(ev.clientX, ev.clientY);
+    }
+    function onUp(ev) {
+      document.removeEventListener('pointermove', onMove);
+      document.removeEventListener('pointerup', onUp);
+      document.removeEventListener('pointercancel', onUp);
+      if (started && drag) {
+        endDrag();
+      } else if (!started && mode === 'new' && opts.clickToAdd) {
+        program.push(getBlock());
+        render();
+      }
+    }
+    document.addEventListener('pointermove', onMove);
+    document.addEventListener('pointerup', onUp);
+    document.addEventListener('pointercancel', onUp);
+  });
+}
+
+function beginDrag(block, mode, srcEl, offX, offY, ev) {
+  const ghost = renderBlock(block, { palette: true });
+  ghost.classList.add('ghost');
+  document.body.appendChild(ghost);
+
+  drag = { block, mode, ghost, offX, offY, srcEl, target: null };
+  if (mode === 'move') srcEl.classList.add('dragging');
+
+  const trashEl = document.getElementById('trash');
+  if (trashEl) trashEl.classList.add('visible');
+
+  indicator = document.createElement('div');
+  indicator.className = 'drop-line';
+  document.body.appendChild(indicator);
+
+  moveDrag(ev.clientX, ev.clientY);
+}
+
+function moveDrag(x, y) {
+  drag.ghost.style.transform =
+    `translate(${x - drag.offX}px, ${y - drag.offY}px)`;
+
+  // ¿Está sobre la papelera?
+  const trashEl = document.getElementById('trash');
+  if (trashEl && drag.mode === 'move') {
+    const tr = trashEl.getBoundingClientRect();
+    const overTrash = x >= tr.left && x <= tr.right && y >= tr.top && y <= tr.bottom;
+    if (overTrash) {
+      trashEl.classList.add('hot');
+      drag.target = { trash: true };
+      indicator.style.display = 'none';
+      return;
+    }
+    trashEl.classList.remove('hot');
+  }
+
+  const t = findDrop(x, y);
+  if (t && validDrop(t)) {
+    drag.target = t;
+    showIndicator(t);
+  } else {
+    drag.target = null;
+    indicator.style.display = 'none';
+  }
+}
+
+function findDrop(x, y) {
+  const seqs = document.querySelectorAll('.seq');
+  let best = null;
+  for (const seq of seqs) {
+    const r = seq.getBoundingClientRect();
+    if (x >= r.left - 24 && x <= r.right + 24 &&
+        y >= r.top - 10 && y <= r.bottom + 10) {
+      const area = Math.max(r.width, 1) * Math.max(r.height, 1);
+      if (!best || area < best.area) best = { seq, area };
+    }
+  }
+  if (!best) return null;
+
+  const kids = [...best.seq.children].filter(c => c.classList.contains('block'));
+  let index = kids.length;
+  for (let i = 0; i < kids.length; i++) {
+    const kr = kids[i].getBoundingClientRect();
+    if (y < kr.top + kr.height / 2) { index = i; break; }
+  }
+  return { seqEl: best.seq, index };
+}
+
+function validDrop(t) {
+  if (drag.mode !== 'move') return true;
+  const path = t.seqEl.dataset.path;
+  if (path === 'root') return true;
+  const ownerId = path.split('.')[0];
+  return !containsId(drag.block, ownerId);
+}
+
+function showIndicator(t) {
+  const { seqEl, index } = t;
+  const kids = [...seqEl.children].filter(c => c.classList.contains('block'));
+  const r = seqEl.getBoundingClientRect();
+  let y;
+  if (kids.length === 0) y = r.top + 4;
+  else if (index >= kids.length) y = kids[kids.length - 1].getBoundingClientRect().bottom;
+  else y = kids[index].getBoundingClientRect().top;
+
+  indicator.style.display = 'block';
+  indicator.style.left = (r.left + 4) + 'px';
+  indicator.style.top = (y - 2) + 'px';
+  indicator.style.width = Math.max(r.width - 8, 60) + 'px';
+}
+
+function endDrag() {
+  const t = drag.target;
+  const d = drag;
+
+  d.ghost.remove();
+  indicator.remove();
+  const trashEl = document.getElementById('trash');
+  if (trashEl) trashEl.classList.remove('visible', 'hot');
+  if (d.mode === 'move') d.srcEl.classList.remove('dragging');
+  drag = null;
+
+  if (!t) return;
+
+  // Soltado sobre la papelera
+  if (t.trash) {
+    if (d.mode === 'move') deleteBlock(d.block.id);
+    return;
+  }
+
+  const arr = resolvePath(t.seqEl.dataset.path);
+  if (!arr) return;
+
+  let idx = t.index;
+  if (d.mode === 'move') {
+    const parent = findParentList(d.block.id);
+    if (parent) {
+      const oi = parent.indexOf(d.block);
+      if (oi >= 0) parent.splice(oi, 1);
+      if (parent === arr && oi < idx) idx--;
+    }
+  }
+  arr.splice(idx, 0, d.block);
+  render();
+}
+
+document.addEventListener('keydown', e => {
+  const tag = (e.target.tagName || '').toLowerCase();
+  const enInput = tag === 'input' || tag === 'textarea' || tag === 'select';
+
+  if (e.key === 'Escape' && drag) {
+    drag.ghost.remove();
+    indicator.remove();
+    const trashEl = document.getElementById('trash');
+    if (trashEl) trashEl.classList.remove('visible', 'hot');
+    if (drag.mode === 'move') drag.srcEl.classList.remove('dragging');
+    drag = null;
+  }
+  if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !e.shiftKey && !enInput) {
+    e.preventDefault();
+    doUndo();
+  }
+});
+
+/* =========================================================================
+   7. PALETA
+   ========================================================================= */
+function buildPalette() {
+  const p = document.getElementById('palette');
+  p.innerHTML = '';
+
+  for (const group of PALETTE) {
+    const h = document.createElement('h3');
+    h.textContent = group.title;
+    p.appendChild(h);
+    for (const type of group.types) {
+      const el = renderBlock(makeBlock(type), { palette: true });
+      el.classList.add('pal-item');
+      attachDrag(el, () => makeBlock(type), 'new', { clickToAdd: true });
+      p.appendChild(el);
+    }
+  }
+
+  const note = document.createElement('div');
+  note.className = 'note';
+  note.innerHTML = '💡 Arrastrá (o hacé clic) para agregar.<br>' +
+                   '❌ Clic en la × de un bloque para borrarlo.<br>' +
+                   '🗑️ Arrastrá un bloque a la papelera.<br>' +
+                   '↶ Ctrl+Z para deshacer un borrado.';
+  p.appendChild(note);
+}
+
+/* =========================================================================
+   8. COMPILAR Y EJECUTAR
+   ========================================================================= */
+let _cVersion = null;
+async function getCVersion() {
+  if (_cVersion) return _cVersion;
+  const r = await fetch('https://emkc.org/api/v2/piston/runtimes');
+  if (!r.ok) throw new Error('No se pudo obtener la lista de compiladores');
+  const list = await r.json();
+  const c = list.find(x => x.language === 'c');
+  if (!c) throw new Error('No hay compilador de C disponible');
+  _cVersion = c.version;
+  return _cVersion;
+}
+
+async function compileWithPiston(code, stdin) {
+  const version = await getCVersion();
+  const r = await fetch('https://emkc.org/api/v2/piston/execute', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      language: 'c',
+      version,
+      files: [{ name: 'main.c', content: code }],
+      stdin,
+      compile_timeout: 10000,
+      run_timeout: 5000
+    })
+  });
+  if (!r.ok) throw new Error('Piston respondió ' + r.status);
+  const d = await r.json();
+
+  const parts = [];
+  if (d.compile && d.compile.code !== 0) {
+    parts.push('── ❌ ERROR DE COMPILACIÓN ──');
+    parts.push(((d.compile.stderr || d.compile.output || '') + '').trim() || '(sin detalles)');
+    return parts.join('\n');
+  }
+  parts.push('── ✅ SALIDA DEL PROGRAMA ──');
+  const out = (d.run && d.run.stdout) || '';
+  parts.push(out.length ? out.replace(/\n$/, '') : '(el programa no imprimió nada)');
+  const err = ((d.run && d.run.stderr) || '').trim();
+  if (err) {
+    parts.push('');
+    parts.push('── ⚠️ ERRORES EN EJECUCIÓN ──');
+    parts.push(err);
+  }
+  return parts.join('\n');
+}
+
+async function compileWithWandbox(code, stdin) {
+  const r = await fetch('https://wandbox.org/api/compile.json', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ compiler: 'gcc-head', code, stdin })
+  });
+  if (!r.ok) throw new Error('Wandbox respondió ' + r.status);
+  const d = await r.json();
+
+  const parts = [];
+  const cerr = (d.compiler_error || d.compiler_message || '').trim();
+  if (cerr) {
+    parts.push('── ❌ ERROR DE COMPILACIÓN ──');
+    parts.push(cerr);
+    return parts.join('\n');
+  }
+  parts.push('── ✅ SALIDA DEL PROGRAMA ──');
+  const out = d.program_output || '';
+  parts.push(out.length ? out.replace(/\n$/, '') : '(el programa no imprimió nada)');
+  const perr = (d.program_error || '').trim();
+  if (perr) {
+    parts.push('');
+    parts.push('── ⚠️ ERRORES EN EJECUCIÓN ──');
+    parts.push(perr);
+  }
+  return parts.join('\n');
+}
+
+async function compile(code, stdin) {
+  try {
+    return await compileWithPiston(code, stdin);
+  } catch (e) {
+    console.warn('Piston falló, probando Wandbox…', e);
+    return await compileWithWandbox(code, stdin);
+  }
+}
+
+async function run() {
+  const btn = document.getElementById('btn-run');
+  const out = document.getElementById('output');
+  btn.disabled = true;
+  btn.textContent = 'Compilando…';
+  out.textContent = '⏳ Enviando el código a GCC…';
+
+  const code = generateCode();
+  const stdin = document.getElementById('stdin').value;
+
+  try {
+    out.textContent = await compile(code, stdin);
+  } catch (err) {
+    out.textContent =
+      '❌ No se pudo compilar.\n\n' + err.message +
+      '\n\nRevisá tu conexión a internet, o intentá de nuevo en unos segundos.';
+  } finally {
+    btn.disabled = false;
+    btn.textContent = '▶ Ejecutar';
+  }
+}
+
+/* =========================================================================
+   9. PERSISTENCIA
+   ========================================================================= */
+function save() {
+  try { localStorage.setItem('ceditor_program', JSON.stringify(program)); } catch (e) {}
+}
+function load() {
+  try {
+    const s = localStorage.getItem('ceditor_program');
+    if (s) {
+      const p = JSON.parse(s);
+      if (Array.isArray(p) && p.length) {
+        program = p;
+        fixBlocks(program);
+        return;
+      }
+    }
+  } catch (e) {}
+  program = defaultProgram();
+}
+function fixBlocks(list) {
+  for (const b of list) {
+    if (!b.id) b.id = uid();
+    if (!b.params) b.params = {};
+    if (!Array.isArray(b.body)) b.body = [];
+    if (!Array.isArray(b.elseBody)) b.elseBody = [];
+    if (!BLOCKS[b.type]) { b.type = 'print'; b.params = { text: '' }; }
+    fixBlocks(b.body);
+    fixBlocks(b.elseBody);
+  }
+}
+
+/* =========================================================================
+   10. INIT
+   ========================================================================= */
+document.getElementById('btn-run').addEventListener('click', run);
+document.getElementById('btn-undo').addEventListener('click', doUndo);
+document.getElementById('btn-reset').addEventListener('click', () => {
+  if (confirm('¿Empezar un programa nuevo? Se borra el actual.')) {
+    program = defaultProgram();
+    undoStack = [];
+    document.getElementById('stdin').value = '';
+    document.getElementById('output').textContent = 'Listo para ejecutar.';
+    render();
+  }
+});
+
+load();
+buildPalette();
+render();
+</script>
+</body>
+</html>
